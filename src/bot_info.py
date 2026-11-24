@@ -1,9 +1,10 @@
 """Build each bot's view using only public information and its own hidden hand."""
 
 from collections import Counter
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from bots import BotInfo, PlayerInfo, SelfInfo
+from bots import BotInfo, CheatSheet, PlayerInfo, SelfInfo
 from constants import STANDARD_GEMS
 from decks import AUCTION_CARDS, GEM_CARDS
 from immutable import FrozenMap
@@ -27,9 +28,25 @@ def _public_player(player: Player) -> PlayerInfo:
     )
 
 
+# True when this seat's bot opted into the CheatingBot harness backdoor.
+def _is_cheater(player: Player) -> bool:
+    return bool(getattr(player.bot.bot_class, "IS_CHEATER", False))
+
+
+# Peek at a Deck's remaining cards without drawing (draw order: last is next).
+def _peek_deck(deck: object) -> tuple:
+    return tuple(getattr(deck, "_cards"))
+
+
 # Build a snapshot containing public information and this player's hidden hand.
 # The bot receives no live GameState, Player, or game random generator.
-def build_bot_info(game: "GameState", player: Player) -> BotInfo:
+# CheatingBot additionally receives a CheatSheet of every private secret.
+def build_bot_info(
+    game: "GameState",
+    player: Player,
+    *,
+    pending_bids: Mapping[int, int] | None = None,
+) -> BotInfo:
     # Collect the public information for this player.
     public = _public_player(player)
     # Add this player's private hand to its public information.
@@ -56,6 +73,22 @@ def build_bot_info(game: "GameState", player: Player) -> BotInfo:
     # Infer undrawn auction-card counts from the public auction history.
     auctions = Counter(AUCTION_CARDS)
     auctions.subtract(game.auction_history)
+    # Only CheatingBot gets the omniscient backdoor payload.
+    cheat_sheet = None
+    if _is_cheater(player):
+        cheat_sheet = CheatSheet(
+            hidden_hands=FrozenMap(
+                {
+                    other.id: tuple(other.hidden_gem_hand)
+                    for other in game.players
+                }
+            ),
+            gem_deck=_peek_deck(game.gem_deck),
+            auction_deck=_peek_deck(game.auction_deck),
+            pending_bids=(
+                None if pending_bids is None else FrozenMap(pending_bids)
+            ),
+        )
     # Combine these observations into the snapshot sent to the bot.
     return BotInfo(
         self_player=self_player,
@@ -74,4 +107,5 @@ def build_bot_info(game: "GameState", player: Player) -> BotInfo:
         auction_deck_count=len(game.auction_deck),
         # Include only auction cards with positive remaining counts.
         auction_cards_remaining=FrozenMap(+auctions),
+        cheat_sheet=cheat_sheet,
     )

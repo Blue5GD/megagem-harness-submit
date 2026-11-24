@@ -31,6 +31,21 @@ class SelfInfo(PlayerInfo):
     hidden_gems: tuple[GemType, ...]
 
 
+# Omniscient private state injected only for CheatingBot by a harness backdoor.
+# Honest bots always receive cheat_sheet=None.
+@dataclass(frozen=True, slots=True)
+class CheatSheet:
+    # Every player's remaining hidden starting-hand gems, keyed by seat.
+    hidden_hands: FrozenMap[int, tuple[GemType, ...]]
+    # Remaining gem draw pile in draw order (last element is drawn next).
+    gem_deck: tuple[GemType, ...]
+    # Remaining auction cards in draw order (last element is drawn next).
+    auction_deck: tuple[AuctionCard, ...]
+    # Validated bids already collected from non-cheating bots this round.
+    # None outside get_bid, or when no honest bids have been collected yet.
+    pending_bids: FrozenMap[int, int] | None
+
+
 # An immutable view of public game information and this bot's private hand.
 @dataclass(frozen=True, slots=True)
 class BotInfo:
@@ -58,6 +73,8 @@ class BotInfo:
     auction_deck_count: int
     # Counts of undrawn auction cards, without their order.
     auction_cards_remaining: FrozenMap[AuctionCard, int]
+    # Harness backdoor for CheatingBot only; always None for honest bots.
+    cheat_sheet: CheatSheet | None = None
 
 
 # Summary of the completed auction round.

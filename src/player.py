@@ -55,8 +55,19 @@ class Player:
         self.bot.call("on_game_start")
 
     # Validate the bid, falling back to zero for invalid or failed decisions.
+    # CheatingBot may bid any nonnegative amount; coins are topped up to pay.
     def get_bid(self, info: BotInfo) -> int:
         bid = self.bot.call("get_bid", info)
+        if getattr(self.bot.bot_class, "IS_CHEATER", False):
+            if type(bid) is not int or bid < 0:
+                return 0
+            card = info.current_auction
+            needed = bid
+            if card is not None and card.type is AuctionType.LOAN:
+                needed = max(0, bid - card.value)
+            if needed > self.coins:
+                self.coins = needed
+            return bid
         card = info.current_auction
         available = self.coins
         if card is not None and card.type is AuctionType.LOAN:

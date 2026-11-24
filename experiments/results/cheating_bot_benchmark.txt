@@ -1,0 +1,16 @@
+CheatingBot vs submitted PR bots (excluding Grace Guo samplingbot)
+5 games per matchup, charts rotate A–E
+
+Opponent                     Source                       CB wins Opp wins   CB pts  Opp pts
+------------------------------------------------------------------------------------------------
+ValueLiquidityBot            PR #2 ziluq1                       5        0      180      175
+AdaptiveBot                  PR #2 ziluq1                       5        0      180      175
+AggressiveBot                PR #2 ziluq1                       5        0      180      175
+YaleBot                      PR #4 yalexie1                     5        0      180      175
+ConservativeAdaptiveBot      PR #5 julianherbstlondon           5        0      180      175
+LoanAwareAdaptiveBot         PR #5 julianherbstlondon           5        0      180      175
+FinanceAwareAdaptiveBot      PR #5 julianherbstlondon           5        0      180      175
+UltimateBot                  PR #6 Blue5GD                      5        0      180      175
+MarketReader                 PR #7 Otis-IKP                     5        0      180      175
+------------------------------------------------------------------------------------------------
+CheatingBot won 45/45 games (100%)

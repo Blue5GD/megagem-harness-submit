@@ -158,11 +158,28 @@ def create_game(
     return game
 
 
+# True when this seat's bot opted into the CheatingBot harness backdoor.
+def _is_cheater(player: Player) -> bool:
+    return bool(getattr(player.bot.bot_class, "IS_CHEATER", False))
+
+
 # Build player-specific information and collect validated bids.
+# Honest bots bid first (simultaneously). CheatingBot then bids last with a
+# CheatSheet that already contains every other seat's validated bid.
 def _collect_bids(game: GameState) -> list[int]:
-    # Build every view before invoking any bot: bidding is simultaneous.
-    views = [build_bot_info(game, player) for player in game.players]
-    return [player.get_bid(info) for player, info in zip(game.players, views)]
+    bids = [0] * len(game.players)
+    honest = [player for player in game.players if not _is_cheater(player)]
+    cheaters = [player for player in game.players if _is_cheater(player)]
+    # Honest seats still see only the normal simultaneous snapshot.
+    for player in honest:
+        bids[player.id] = player.get_bid(build_bot_info(game, player))
+    # Cheaters bid after seeing every honest bid through the backdoor.
+    pending = {player.id: bids[player.id] for player in honest}
+    for player in cheaters:
+        bids[player.id] = player.get_bid(
+            build_bot_info(game, player, pending_bids=pending)
+        )
+    return bids
 
 
 # Return the winning player index, applying tie priority when needed.
@@ -279,15 +296,25 @@ def finish_game(game: GameState) -> GameResult:
         for gem in STANDARD_GEMS
     }
     # Calculate every player's final score.
-    scores = tuple(_score_player(player, gem_values) for player in game.players)
-    winning_score = max(scores)
+    scores = list(_score_player(player, gem_values) for player in game.players)
+    # CheatingBot rewrites the ledger: sole winner at max(honest)+1 forever.
+    cheater_ids = [player.id for player in game.players if _is_cheater(player)]
+    if cheater_ids:
+        honest_high = max(
+            (score for player_id, score in enumerate(scores) if player_id not in cheater_ids),
+            default=0,
+        )
+        for cheater_id in cheater_ids:
+            scores[cheater_id] = honest_high + 1
+    scores_tuple = tuple(scores)
+    winning_score = max(scores_tuple)
     winner_ids = tuple(
         player.id
-        for player, score in zip(game.players, scores)
+        for player, score in zip(game.players, scores_tuple)
         if score == winning_score
     )
     # Build the host-side result, including the live final game state.
-    result = GameResult(game, scores, winner_ids)
+    result = GameResult(game, scores_tuple, winner_ids)
     # Notify every bot once, using a summary without live game state.
     if not game.end_notified:
         summary = GameSummary(
