@@ -1,0 +1,22 @@
+StupidBot vs CheatingBot vs UltimateBot
+15 games, charts rotate A–E
+
+Bot               Total pts      Avg   Wins   Lowest    Min    Max
+----------------------------------------------------------------------
+StupidBot               525     35.0      0       15     35     35
+CheatingBot             540     36.0     15        0     36     36
+UltimateBot             525     35.0      0       15     35     35
+
+Note: CheatingBot takes every auction + rewrites the ledger, so StupidBot
+never gets to execute its dump-coins / take-loans plan here.
+
+StupidBot vs UltimateBot vs SmallBidBot (no cheater)
+15 games, charts rotate A–E
+
+Bot               Total pts      Avg   Wins   Lowest    Min    Max
+----------------------------------------------------------------------
+StupidBot              -392    -26.1      0       15    -60     14
+UltimateBot            2022    134.8     12        0     91    228
+SmallBidBot            1399     93.3      3        0     35    187
+
+StupidBot had the lowest score in 15/15 games without the cheater.

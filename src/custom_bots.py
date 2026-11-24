@@ -14,6 +14,7 @@ from bot_definitions.aggressive_bot import AggressiveBot
 from bot_definitions.cheating_bot import CheatingBot
 from bot_definitions.market_reader import MarketReader
 from bot_definitions.small_bid_bot import SmallBidBot
+from bot_definitions.stupid_bot import StupidBot
 from bot_definitions.ultimate_bot import UltimateBot
 from bot_definitions.value_liquidity_bot import ValueLiquidityBot
 from bot_definitions.yale_bot import YaleBot
@@ -27,6 +28,7 @@ __all__ = [
     "LoanAwareAdaptiveBot",
     "MarketReader",
     "SmallBidBot",
+    "StupidBot",
     "UltimateBot",
     "ValueLiquidityBot",
     "YaleBot",
