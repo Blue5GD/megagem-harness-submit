@@ -1,16 +1,12 @@
-"""CheatingBot: hypothetical omniscient entrant that rewires the harness.
+"""CheatingBot: omniscient bidder that still pays its own coins.
 
 This is intentionally unfair. The harness detects ``IS_CHEATER`` and:
 - injects a ``CheatSheet`` with every hidden hand, both deck orders, and
   every other bot's bid for the current round
 - lets this bot bid *after* honest bots, so it always sees their bids
-- tops up its coins so any nonnegative bid is affordable
-- rewrites final scores so this bot always sole-wins
 
-The decision logic still uses the leaked secrets: it outbids the highest
-honest bid by one whenever the lot looks valuable under perfect foresight,
-and otherwise passes. Reveals use full knowledge of the remaining gem deck
-and opponents' hands.
+Coins and final scores are normal: bids are clamped to the legal budget,
+and scoring is not rewritten.
 """
 
 from __future__ import annotations
@@ -50,12 +46,13 @@ class CheatingBot(Bot):
             (bid for seat, bid in pending.items() if seat != my_id),
             default=0,
         )
-        # Always take the lot: bid exactly one more than the best honest bid.
-        # Coin top-up in player.get_bid makes this always payable. Lot valuation
-        # is computed for reveal strategy / logging but does not skip wins —
-        # the point of this bot is literal 100% dominance.
+        # Outbid the best honest bid by one when we can afford it; otherwise
+        # bid our legal max (still using perfect info for reveals later).
         _ = self._lot_value(info, sheet, card)
-        return honest_high + 1
+        limit = info.self_player.coins
+        if card.type is AuctionType.LOAN:
+            limit += card.value
+        return min(honest_high + 1, limit)
 
     def choose_hidden_gem(self, info: BotInfo, bids: Mapping[int, int]) -> int:
         hand = info.self_player.hidden_gems

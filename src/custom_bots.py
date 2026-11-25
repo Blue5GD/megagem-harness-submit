@@ -1,7 +1,7 @@
 """Bots the CLI can load by name.
 
-Includes the hypothetical CheatingBot (harness backdoor) plus every submitted
-PR bot except Grace Guo's samplingbot, vendored for the cheating-bot benchmark.
+Includes the hypothetical CheatingBot (info-leak backdoor only) plus every
+submitted PR bot except Grace Guo's samplingbot, vendored for benchmarks.
 """
 
 from bot_definitions.adaptive_bot import AdaptiveBot

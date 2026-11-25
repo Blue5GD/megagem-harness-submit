@@ -295,17 +295,8 @@ def finish_game(game: GameState) -> GameResult:
         gem: game.value_chart.get_value(game.value_display[gem])
         for gem in STANDARD_GEMS
     }
-    # Calculate every player's final score.
+    # Calculate every player's final score. CheatingBot does not rewrite this.
     scores = list(_score_player(player, gem_values) for player in game.players)
-    # CheatingBot rewrites the ledger: sole winner at max(honest)+1 forever.
-    cheater_ids = [player.id for player in game.players if _is_cheater(player)]
-    if cheater_ids:
-        honest_high = max(
-            (score for player_id, score in enumerate(scores) if player_id not in cheater_ids),
-            default=0,
-        )
-        for cheater_id in cheater_ids:
-            scores[cheater_id] = honest_high + 1
     scores_tuple = tuple(scores)
     winning_score = max(scores_tuple)
     winner_ids = tuple(

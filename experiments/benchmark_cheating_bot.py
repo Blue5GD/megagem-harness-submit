@@ -5,8 +5,9 @@ Run from the project root:
 
 Each matchup is a 3-player table: CheatingBot + the named opponent + a
 SmallBidBot filler (so seating stays legal). Charts A–E rotate. Wins are
-counted with the usual tie rule (every tied winner gets a win), but the
-harness backdoor makes CheatingBot the sole winner of every game.
+counted with the usual tie rule (every tied winner gets a win). CheatingBot
+still only gets the info leak (hidden hands / decks / honest bids); coins
+and scores are normal.
 """
 
 from __future__ import annotations
