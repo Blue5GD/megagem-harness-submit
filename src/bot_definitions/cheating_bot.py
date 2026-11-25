@@ -5,8 +5,10 @@ This is intentionally unfair. The harness detects ``IS_CHEATER`` and:
   every other bot's bid for the current round
 - lets this bot bid *after* honest bots, so it always sees their bids
 
-Coins and final scores are normal: bids are clamped to the legal budget,
-and scoring is not rewritten.
+Coins and final scores are normal. The edge is information: exact final
+chart prices, exact win cost (honest_high + 1), mission completions, and
+the remaining auction deck. It only buys when surplus is real, and it
+keeps a coin reserve for later treasures so it does not go broke early.
 """
 
 from __future__ import annotations
@@ -23,6 +25,10 @@ class CheatingBot(Bot):
     """Harness-backed omniscient bidder. Marked so the host opens the vault."""
 
     IS_CHEATER = True
+    # Coins kept back per remaining treasure auction, unless surplus is huge.
+    RESERVE_PER_TREASURE = 2
+    # Surplus that may break the reserve.
+    BREAK_RESERVE_SURPLUS = 10
 
     def __init__(self) -> None:
         self.rounds_seen = 0
@@ -33,7 +39,6 @@ class CheatingBot(Bot):
     def get_bid(self, info: BotInfo) -> int:
         sheet = info.cheat_sheet
         if sheet is None:
-            # Running without the backdoor: still try to spend something.
             return min(1, info.self_player.coins)
 
         card = info.current_auction
@@ -46,13 +51,47 @@ class CheatingBot(Bot):
             (bid for seat, bid in pending.items() if seat != my_id),
             default=0,
         )
-        # Outbid the best honest bid by one when we can afford it; otherwise
-        # bid our legal max (still using perfect info for reveals later).
-        _ = self._lot_value(info, sheet, card)
-        limit = info.self_player.coins
+        need = honest_high + 1
+        coins = info.self_player.coins
+        limit = coins + (card.value if card.type is AuctionType.LOAN else 0)
+        if need > limit:
+            return 0
+
+        prize = self._lot_value(info, sheet, card)
+        surplus = prize - need
+        reserve = self._reserve(info, sheet)
+
+        if card.type is AuctionType.INVEST:
+            # Bid returns; profit is the bonus. Do not lock most of our cash.
+            if need > coins:
+                return 0
+            if prize <= 0:
+                return 0
+            if need > max(2, coins // 3) and surplus < self.BREAK_RESERVE_SURPLUS:
+                return 0
+            if surplus >= 0:
+                return need
+            return 0
+
         if card.type is AuctionType.LOAN:
-            limit += card.value
-        return min(honest_high + 1, limit)
+            # Settlement nets -need coins. Take cheap liquidity, especially when
+            # broke relative to the reserve we want for later treasures.
+            net_cash = card.value - need
+            if need <= 2 and net_cash >= 0:
+                return need
+            if coins < reserve and net_cash >= 3 and need <= max(4, card.value // 2):
+                return need
+            return 0
+
+        # Treasure.
+        if need > coins:
+            return 0
+        if surplus < 0:
+            return 0
+        # Keep powder dry unless the deal is excellent.
+        if coins - need < reserve and surplus < self.BREAK_RESERVE_SURPLUS:
+            return 0
+        return need
 
     def choose_hidden_gem(self, info: BotInfo, bids: Mapping[int, int]) -> int:
         hand = info.self_player.hidden_gems
@@ -61,25 +100,16 @@ class CheatingBot(Bot):
         sheet = info.cheat_sheet
         if sheet is None:
             return 0
-        # Reveal the gem that most helps raise our collection's mission odds /
-        # least hurts our chart position, using exact remaining deck knowledge.
-        display = Counter(info.value_display)
+
+        final = self._final_display(info, sheet)
+        owned = Counter(info.self_player.won_gems)
         best_index = 0
         best_score = float("-inf")
         for index, gem in enumerate(hand):
-            after = display.copy()
-            after[gem] += 1
-            # Prefer revealing gems that stay mid-chart valuable after we know
-            # every remaining starting-hand gem that will eventually show.
-            future = after.copy()
-            for seat, hidden in sheet.hidden_hands.items():
-                if seat == info.self_player.id:
-                    continue
-                future.update(hidden)
-            score = info.value_chart.get_value(min(6, future[gem]))
-            # Break ties toward completing missions we already nearly hold.
-            owned = Counter(info.self_player.won_gems)
-            owned[gem] += 0  # no-op; reveal does not add to collection
+            color_value = info.value_chart.get_value(min(6, final[gem]))
+            # Prefer revealing colors we do not collect (hurt rivals more).
+            score = -color_value
+            score += 0.25 * owned[gem] * color_value
             score += 0.01 * self._mission_progress(info.available_missions, owned)
             if score > best_score:
                 best_score = score
@@ -89,35 +119,84 @@ class CheatingBot(Bot):
     def on_round_end(self, info: BotInfo, result: RoundResult) -> None:
         self.rounds_seen += 1
 
+    def _reserve(self, info: BotInfo, sheet: CheatSheet) -> int:
+        """Coins to keep for later treasure fights."""
+        remaining = sum(
+            1 for card in sheet.auction_deck if card.type is AuctionType.AUCTION
+        )
+        return min(
+            info.self_player.coins,
+            remaining * self.RESERVE_PER_TREASURE,
+        )
+
+    def _final_display(
+        self, info: BotInfo, sheet: CheatSheet
+    ) -> Counter[GemType]:
+        """Exact end-of-game value-display counts (every starting-hand gem)."""
+        display = Counter(info.value_display)
+        for _seat, hidden in sheet.hidden_hands.items():
+            display.update(hidden)
+        return display
+
     def _lot_value(
         self, info: BotInfo, sheet: CheatSheet, card: AuctionCard
     ) -> float:
-        """Approximate end-game coin value of winning this auction card."""
+        """Exact end-game coin value of winning this auction card."""
         if card.type is AuctionType.LOAN:
-            # Loans give cash now and charge it back later: net zero before interest
-            # of opportunity. Treat as slightly positive for liquidity control.
-            return 0.5
-        if card.type is AuctionType.INVEST:
-            # Keep the bid (returned) plus the printed bonus.
             return float(card.value)
-        # Treasure: score the exact face-up auction gems with perfect chart foresight.
-        display = Counter(info.value_display)
-        for seat, hidden in sheet.hidden_hands.items():
-            display.update(hidden)
-        # Remaining draw pile will also enter the display by game end... no:
-        # only starting-hand gems enter the value display. Auction gems do not.
-        # Use current display plus all still-hidden starting hands.
+        if card.type is AuctionType.INVEST:
+            return float(card.value)
+
+        display = self._final_display(info, sheet)
         values = {
             gem: info.value_chart.get_value(min(6, display[gem]))
             for gem in STANDARD_GEMS
         }
         gems = list(info.auction_gems)[: card.value]
-        treasure = sum(values[gem] for gem in gems)
+        treasure = float(sum(values[gem] for gem in gems))
         owned = Counter(info.self_player.won_gems)
+        before_missions = self._new_mission_value(info.available_missions, owned)
+        before_progress = self._mission_progress(info.available_missions, owned)
         for gem in gems:
             owned[gem] += 1
-        treasure += self._new_mission_value(info.available_missions, owned)
-        return float(treasure)
+        treasure += (
+            self._new_mission_value(info.available_missions, owned) - before_missions
+        )
+        treasure += 0.4 * (
+            self._mission_progress(info.available_missions, owned) - before_progress
+        )
+        treasure += self._denial_value(info, sheet, gems, values)
+        return treasure
+
+    def _denial_value(
+        self,
+        info: BotInfo,
+        sheet: CheatSheet,
+        gems: list[GemType],
+        values: Mapping[GemType, int],
+    ) -> float:
+        """Extra willingness to pay when a close rival would gain a lot."""
+        my_owned = Counter(info.self_player.won_gems)
+        my_base = float(sum(values[g] * n for g, n in my_owned.items()))
+        my_base += float(info.self_player.coins + info.self_player.invested_coins)
+        my_base += self._new_mission_value(info.available_missions, my_owned)
+
+        best = 0.0
+        for player in info.other_players:
+            owned = Counter(player.won_gems)
+            base = float(sum(values[g] * n for g, n in owned.items()))
+            base += float(player.coins + player.invested_coins)
+            base += self._new_mission_value(info.available_missions, owned)
+            after = owned.copy()
+            for gem in gems:
+                after[gem] += 1
+            gain = float(sum(values[g] for g in gems))
+            gain += self._new_mission_value(info.available_missions, after) - (
+                self._new_mission_value(info.available_missions, owned)
+            )
+            if base + gain >= my_base - 8:
+                best = max(best, 0.65 * gain)
+        return best
 
     @staticmethod
     def _new_mission_value(
